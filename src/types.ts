@@ -3,10 +3,12 @@ export interface IMenuItem {
     url: string;
 }
 
+export type ImageOrientation = "landscape" | "portrait";
 export interface IBenefit {
     title: string;
     description: string;
     imageSrc: string;
+    orientation: ImageOrientation;
     bullets: IBenefitBullet[]
 }
 

@@ -1,11 +1,14 @@
-import React from 'react'
-import clsx from 'clsx'
+import React from 'react';
+import clsx from 'clsx';
 
-import { ctaDetails } from '@/data/cta'
+interface PlayStoreButtonProps {
+    dark?: boolean;
+    href: string;
+}
 
-const PlayStoreButton = ({ dark }: { dark?: boolean }) => {
+const PlayStoreButton = ({ dark, href }: PlayStoreButtonProps) => {
     return (
-        <a href={ctaDetails.googlePlayUrl}>
+        <a href={href}>
             <button
                 type="button"
                 className={clsx("flex items-center justify-center min-w-[205px] mt-3 px-6 h-14 rounded-full w-full sm:w-fit", { "text-white bg-foreground": dark, "text-foreground bg-white": !dark })}

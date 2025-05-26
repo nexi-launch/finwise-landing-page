@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     images: [
       {
         url: '/images/og-image.jpg',
-        width: 1200,
+        width: 1201,
         height: 675,
         alt: siteDetails.siteName,
       },

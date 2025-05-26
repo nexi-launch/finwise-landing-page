@@ -1,6 +1,4 @@
 export const ctaDetails = {
-    heading: 'Join Over 1 Million Users To Transform Your Finances',
-    subheading: 'Your journey to financial freedom starts here. Download Finwise today and take the first step towards a brighter financial future!',
-    appStoreUrl: '#',
-    googlePlayUrl: '#'
+    heading: 'Join the Platepal Waiting List!',
+    subheading: 'Be among the first to experience AI-powered food analysis for diabetics. Sign up for early access and updates.',
 }

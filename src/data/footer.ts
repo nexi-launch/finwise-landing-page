@@ -4,26 +4,24 @@ export const footerDetails: {
     subheading: string;
     quickLinks: IMenuItem[];
     email: string;
-    telephone: string;
     socials: ISocials;
 } = {
-    subheading: "Empowering businesses with cutting-edge financial technology solutions.",
+    subheading: "Your AI-powered companion for confident eating.",
     quickLinks: [
+        {
+            text: "Home",
+            url: "/"
+        },
         {
             text: "Features",
             url: "#features"
         },
         {
-            text: "Pricing",
-            url: "#pricing"
-        },
-        {
-            text: "Testimonials",
-            url: "#testimonials"
+            text: "Join List",
+            url: "#cta"
         }
     ],
-    email: 'address@yoursite.com',
-    telephone: '+1 (123) 456-7890',
+    email: 'platepal@buildbyfeedback.com',
     socials: {
         // github: 'https://github.com',
         // x: 'https://twitter.com/x',

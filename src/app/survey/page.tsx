@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react'; // Import Suspense
 import { useRouter, useSearchParams } from 'next/navigation';
 import Container from '@/components/Container';
 import Section from '@/components/Section';
@@ -36,7 +36,7 @@ const questions = [
     }
 ];
 
-const SurveyPage: React.FC = () => {
+const SurveyPageContent: React.FC = () => {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [email, setEmail] = useState('');
@@ -209,4 +209,10 @@ const SurveyPage: React.FC = () => {
     );
 };
 
-export default SurveyPage;
+export default function SurveyPage() {
+    return (
+        <Suspense fallback={<Section id="loading-survey" title="Loading Survey..." description="Please wait while the survey loads."><Container><p>Loading...</p></Container></Section>}>
+            <SurveyPageContent />
+        </Suspense>
+    );
+}

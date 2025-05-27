@@ -38,8 +38,8 @@ const EmailNewsletterForm: React.FC<EmailNewsletterFormProps> = ({
             });
 
             if (response.ok) {
-                alert(`Success! Thank you for joining the waiting list, ${email}.`);
-                setEmail('');
+                // Redirect to the survey page, passing the email as a query parameter
+                window.location.href = `/survey?email=${encodeURIComponent(email)}`;
             } else {
                 const errorData = await response.json();
                 alert(`Failed to join waiting list: ${errorData.message || 'An unknown error occurred.'}`);

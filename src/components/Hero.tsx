@@ -24,6 +24,7 @@ const Hero: React.FC = () => {
             <div className="text-center">
                 <h1 className="text-4xl md:text-6xl md:leading-tight font-bold text-foreground max-w-lg md:max-w-2xl mx-auto">{heroDetails.heading}</h1>
                 <p className="mt-4 text-foreground max-w-lg mx-auto">{heroDetails.subheading}</p>
+                <p className="mt-4 text-foreground max-w-lg mx-auto">Sign up with your email to get exclusive early access to our app before everyone else does.</p>
                 <EmailNewsletterForm className="mt-6 max-w-md mx-auto" />
                 <p className="mt-4 text-foreground text-sm">Join over 793 diabetics already on the waiting list!</p>
                 <Image

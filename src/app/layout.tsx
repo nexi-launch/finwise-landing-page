@@ -46,7 +46,7 @@ export default function RootLayout({
         {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID && (
           <script
             defer
-            src="https://sites.leanalyticsmedia.com/script.js"
+            src="https://web-umami-100125.vercel.app/script.js"
             data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID}
           ></script>
         )}

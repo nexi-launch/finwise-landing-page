@@ -4,22 +4,22 @@ import { siteDetails } from "./siteDetails";
 export const faqs: IFAQ[] = [
     {
         question: `Is ${siteDetails.siteName} secure?`,
-        answer: 'Absolutely. We use bank-level encryption to protect your data and never store your login information. Plus, our biometric authentication adds an extra layer of security.',
+        answer: 'Absolutely. We use industry-standard encryption to protect your dietary data and ensure your privacy. Your health information is always safe with us.',
     },
     {
         question: `Can I use ${siteDetails.siteName} on multiple devices?`,
-        answer: 'Absolutely! Your Finwise account syncs seamlessly across all your devices - smartphone, tablet, and computer.',
+        answer: 'Yes! Your Platepal account syncs seamlessly across all your devices - smartphone, tablet, and computer, so you can track your meals anywhere.',
     },
     {
-        question: 'Can I connect all my bank accounts?',
-        answer: `Yes! ${siteDetails.siteName} supports connections with over 10,000 financial institutions worldwide. Simply log in through our secure portal to link your accounts.`
+        question: 'How does Platepal identify unsuitable food components?',
+        answer: 'Platepal uses advanced AI and image recognition technology to analyze photos of your meals. It identifies individual food components and cross-references them with a comprehensive database to flag ingredients that may be unsuitable for diabetics.',
     },
     {
-        question: 'Do I need any financial expertise to use the investing features?',
-        answer: 'Not at all! Our expert-curated portfolios and educational resources make investing accessible to everyone, regardless of experience level.',
+        question: 'Do I need to be a nutritionist to use Platepal?',
+        answer: 'Not at all! Platepal is designed for everyone. Our intuitive interface and clear insights make it easy to understand your food choices, regardless of your dietary knowledge.',
     },
     {
-        question: 'What if I need help using the app?',
-        answer: 'Our dedicated support team is available 24/7 via chat or email. Plus, we offer extensive in-app tutorials and a comprehensive knowledge base to help you make the most of Finwise.'
+        question: 'What if I have specific dietary restrictions beyond diabetes?',
+        answer: 'Platepal is continuously evolving to support a wider range of dietary needs. While our primary focus is on diabetes, we aim to provide customizable insights for various restrictions in future updates. Please contact support for more information.'
     }
 ];

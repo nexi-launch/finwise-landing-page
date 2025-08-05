@@ -1,9 +1,9 @@
 export const siteDetails = {
-    siteName: 'Finwise',
-    siteUrl: 'https://finwise-omega.vercel.app/',
+    siteName: 'Platepal',
+    siteUrl: 'https://platepal.vercel.app/', // Placeholder URL, can be updated later
     metadata: {
-        title: 'Finwise - Next.js and Tailwind CSS Landing Page Template',
-        description: 'Finwise empowers businesses with cutting-edge technology solutions to drive success and efficiency.',
+        title: 'Platepal - AI Food Analysis for Diabetics',
+        description: 'Platepal helps diabetics make informed food choices by analyzing meal components from images using AI.',
     },
     language: 'en-us',
     locale: 'en-US',

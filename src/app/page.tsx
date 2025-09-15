@@ -8,6 +8,7 @@ import Container from "@/components/Container";
 import Section from "@/components/Section";
 import Stats from "@/components/Stats";
 import CTA from "@/components/CTA";
+import Gallery from "@/components/Gallery";
 
 const HomePage: React.FC = () => {
   return (
@@ -16,6 +17,14 @@ const HomePage: React.FC = () => {
       <Logos />
       <Container>
         <Benefits />
+
+        <Section
+          id="gallery"
+          title="Gallery"
+          description="Explore our collection of images."
+        >
+          <Gallery />
+        </Section>
 
         <Section
           id="pricing"
@@ -36,7 +45,7 @@ const HomePage: React.FC = () => {
         <FAQ />
 
         <Stats />
-        
+
         <CTA />
       </Container>
     </>

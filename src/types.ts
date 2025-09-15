@@ -51,3 +51,9 @@ export interface ISocials {
     x?: string;
     [key: string]: string | undefined;
 }
+
+export interface IImageGallery {
+    src: string;
+    alt: string;
+    caption?: string;
+}

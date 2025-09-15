@@ -6,6 +6,10 @@ export const menuItems: IMenuItem[] = [
         url: "#features"
     },
     {
+        text: "Gallery",
+        url: "#gallery"
+    },
+    {
         text: "Pricing",
         url: "#pricing"
     },

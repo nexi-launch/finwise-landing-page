@@ -1,3 +1,5 @@
+'use client';
+
 import clsx from "clsx";
 import { BsFillCheckCircleFill } from "react-icons/bs";
 
@@ -21,7 +23,7 @@ const PricingColumn: React.FC<Props> = ({ tier, highlight }: Props) => {
                     </span>
                     {typeof price === 'number' && <span className="text-lg font-normal text-gray-600">/mo</span>}
                 </p>
-                <button className={clsx("w-full py-3 px-4 rounded-full transition-colors", { "bg-primary hover:bg-primary-accent": highlight, "bg-hero-background hover:bg-gray-200": !highlight })}>
+                <button className={clsx("w-full py-3 px-4 rounded-full transition-colors", { "bg-secondary hover:opacity-90 text-white": highlight, "bg-hero-background hover:bg-gray-200": !highlight })}>
                     Get Started
                 </button>
             </div>

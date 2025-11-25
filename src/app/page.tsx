@@ -8,6 +8,7 @@ import Container from "@/components/Container";
 import Section from "@/components/Section";
 import Stats from "@/components/Stats";
 import CTA from "@/components/CTA";
+import SupportAssistant from "@/components/SupportAssistant";
 
 const HomePage: React.FC = () => {
   return (
@@ -27,7 +28,7 @@ const HomePage: React.FC = () => {
 
         <Section
           id="testimonials"
-          title="What Our Clients Say"
+          title="Real Stories, Real Results"
           description="Hear from those who have partnered with us."
         >
           <Testimonials />
@@ -39,6 +40,7 @@ const HomePage: React.FC = () => {
         
         <CTA />
       </Container>
+      <SupportAssistant />
     </>
   );
 };

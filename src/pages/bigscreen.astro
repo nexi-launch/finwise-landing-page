@@ -1,0 +1,1016 @@
+---
+import { siteDetails } from '@/data/siteDetails';
+import prayerTimesData from '@/data/prayer-times.json';
+
+const PRAYER_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+const PRAYER_NAMES: Record<(typeof PRAYER_KEYS)[number], string> = {
+  fajr: 'Fajr',
+  sunrise: 'Sunrise',
+  dhuhr: 'Dhuhr',
+  asr: 'Asr',
+  maghrib: 'Maghrib',
+  isha: 'Isha',
+};
+
+/** Convert JSON time like `5:57:00 AM` to `HH:MM` (24h). Falls back to legacy format. */
+function to24h(timeStr: string, key: string): string {
+  if (!timeStr) return '';
+  const trimmed = timeStr.trim();
+
+  // Handle formats with an explicit period, e.g. "5:57:00 AM" or "5:57 AM"
+  const [timePart, periodRaw] = trimmed.split(' ');
+  const [hStr, mStr] = timePart.split(':');
+  let h = Number(hStr);
+  const m = Number(mStr);
+  const period = periodRaw?.toUpperCase();
+
+  if (period === 'AM' || period === 'PM') {
+    if (period === 'PM' && h !== 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  // Fallback for older data without AM/PM (assume early-evening prayers are PM)
+  if (['asr', 'maghrib', 'isha'].includes(key) && h >= 1 && h <= 7) {
+    h += 12;
+  }
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+type DayData = Record<string, { start: string; iqamah?: string }>;
+
+function dayDataToPrayerTimes(dayData: DayData): { name: string; time: string; iqamah: string | null; isNext: boolean }[] {
+  const list = PRAYER_KEYS.map((key) => {
+    const slot = dayData[key];
+    if (!slot) return { name: PRAYER_NAMES[key], time: '', iqamah: null, isNext: false };
+    const time = to24h(slot.start, key);
+    const iqamah = slot.iqamah ? to24h(slot.iqamah, key) : null;
+    return { name: PRAYER_NAMES[key], time, iqamah, isNext: false };
+  });
+  const now = new Date();
+  let currentName: string | null = null;
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i].time) continue;
+    const [h, m] = list[i].time.split(':').map(Number);
+    const adhanDate = new Date(now);
+    adhanDate.setHours(h, m, 0, 0);
+    if (now >= adhanDate) currentName = list[i].name;
+    else break;
+  }
+  const withTimes = list.filter((p) => p.time);
+  if (!currentName && withTimes.length) currentName = withTimes[withTimes.length - 1].name;
+  if (currentName) {
+    for (let i = 0; i < list.length; i++) list[i].isNext = list[i].name === currentName;
+  }
+  return list;
+}
+
+function getTodayKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const todayKey = getTodayKey();
+const dayData = (prayerTimesData as Record<string, DayData>)[todayKey] ?? {};
+const prayerTimes = dayDataToPrayerTimes(dayData);
+const hasTimes = prayerTimes.some((p) => p.time);
+
+function timeTo12h(t) {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')}`;
+}
+
+function timeToPeriod(t: string, prayerName?: string) {
+  if (!t) return '';
+  if (prayerName) {
+    if (['Fajr', 'Sunrise'].includes(prayerName)) return 'AM';
+    if (['Dhuhr', 'Asr', 'Maghrib', 'Isha'].includes(prayerName)) return 'PM';
+  }
+  const [h] = t.split(':').map(Number);
+  return h >= 12 ? 'PM' : 'AM';
+}
+
+const classes = [
+  { start: '5:00', title: 'Quran Tajweed', detail: 'Brother Ahmed Al-Masri • Main Hall', tag: 'DAILY', tagHighlight: false },
+  { start: '7:00', title: 'Youth Halaqa', detail: 'Sheikh Omar Suleiman • Room B', tag: 'STARTING SOON', tagHighlight: true },
+  { start: '8:30', title: 'Fiqh of Fasting', detail: 'Imam Zaid • Library', tag: 'SPECIAL', tagHighlight: false },
+  { start: '9:45', title: 'Taraweeh Prayers', detail: 'Led by Qari Youssef • Main Prayer Hall', tag: 'RAMADAN', tagHighlight: false },
+];
+
+---
+
+<!doctype html>
+<html lang="en" class="bigscreen-html">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Big Screen | {siteDetails.metadata.title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+    <link rel="icon" type="image/png" href="/images/logo.png" />
+  </head>
+  <body class="bigscreen-page">
+    <header class="bigscreen-header">
+      <div class="bigscreen-header-left">
+        <img src="/images/logo-white-bg.png" alt="" class="bigscreen-header-icon" />
+        <h1 class="bigscreen-masjid-name">{siteDetails.metadata.title}</h1>
+      </div>
+      <div class="bigscreen-header-right">
+        <p class="bigscreen-islamic-date" id="islamic-date">—</p>
+        <p class="bigscreen-gregorian-date" id="gregorian-date">—</p>
+      </div>
+    </header>
+
+    <main class="bigscreen-main">
+      <aside class="bigscreen-left">
+        <section class="bigscreen-card bigscreen-time-card">
+          <p class="bigscreen-time-display">
+            <span id="time-main">12:44</span><span class="bigscreen-time-seconds" id="time-period">PM</span>
+          </p>
+        </section>
+        <section class="bigscreen-card bigscreen-next-card" id="next-card" style={hasTimes ? undefined : 'display:none'}>
+          <h3 class="bigscreen-next-heading" id="next-heading">Time remaining till</h3>
+          <div class="bigscreen-next-body">
+            <div class="bigscreen-next-left">
+              <span class="bigscreen-next-name" id="next-prayer-name">Dhuhr</span> <span class="bigscreen-next-type" id="next-prayer-type">Adhan</span>
+            </div>
+            <div class="bigscreen-next-divider" id="next-divider" aria-hidden="true"></div>
+            <div class="bigscreen-next-right" id="next-countdown-wrap">
+              <p class="bigscreen-next-time-display">
+                <span class="bigscreen-next-time-main" id="countdown-main">00:45</span><span class="bigscreen-next-time-seconds" id="countdown-seconds">12</span>
+              </p>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="bigscreen-right">
+        <!-- Class schedule list (commented out for now)
+        <section class="bigscreen-card bigscreen-classes-card">
+          <h3 class="bigscreen-next-heading">Today's Classes</h3>
+          <ul class="bigscreen-classes-list">
+            {classes.map((c) => (
+              <li class="bigscreen-class-row">
+                <span class="bigscreen-class-time">{c.start}</span>
+                <div class="bigscreen-class-info">
+                  <span class="bigscreen-class-title">{c.title}</span>
+                  <span class="bigscreen-class-detail">{c.detail}</span>
+                </div>
+                <span class={`bigscreen-class-tag ${c.tagHighlight ? 'bigscreen-class-tag--highlight' : ''}`}>{c.tag}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        -->
+        <section class="bigscreen-card bigscreen-qr-card">
+          <div class="bigscreen-qr-row">
+            <h3 class="bigscreen-next-heading bigscreen-qr-heading">Donations</h3>
+            <a href="/donate" class="bigscreen-qr-link" aria-label="Scan to open donations page">
+              <img src="/images/donation-qr-code.png" alt="Donations QR code" class="bigscreen-qr-img" width="120" height="120" />
+            </a>
+          </div>
+        </section>
+        <section class="bigscreen-card bigscreen-qr-card">
+          <div class="bigscreen-qr-row">
+            <h3 class="bigscreen-next-heading bigscreen-qr-heading">Weekly class schedule</h3>
+            <a href="/class-schedule" class="bigscreen-qr-link" aria-label="Scan to open weekly class schedule">
+              <img src="/images/class-schedule-qr-code.png" alt="Class schedule QR code" class="bigscreen-qr-img" width="120" height="120" />
+            </a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <section class="bigscreen-prayer-grid">
+      {prayerTimes.map((p, i) => (
+        <div class="bigscreen-prayer-card" id={`prayer-card-${i}`} data-prayer-index={i}>
+          <p class="bigscreen-prayer-name" id={`prayer-name-${i}`}>{p.name.toUpperCase()}</p>
+          <p class="bigscreen-prayer-time"><span id={`prayer-time-${i}`}>{timeTo12h(p.time)}</span><span class="bigscreen-prayer-time-period" id={`prayer-time-period-${i}`} aria-hidden="true">{timeToPeriod(p.time, p.name)}</span></p>
+          <p class="bigscreen-prayer-iqamah" id={`prayer-iqamah-${i}`} style={p.iqamah ? undefined : 'display:none'}>{p.iqamah ? (<><span class="bigscreen-prayer-iqamah-label">Iqamah </span><span class="bigscreen-prayer-iqamah-time" id={`prayer-iqamah-time-${i}`}>{timeTo12h(p.iqamah)}</span></>) : ''}</p>
+        </div>
+      ))}
+    </section>
+
+    <script define:vars={{ prayerTimesDataJson: JSON.stringify(prayerTimesData) }}>
+      (function () {
+        function pad(n) {
+          return String(n).padStart(2, '0');
+        }
+        function to24h(timeStr, key) {
+          if (!timeStr) return '';
+          var trimmed = String(timeStr).trim();
+          var split = trimmed.split(' ');
+          var timePart = split[0];
+          var period = (split[1] || '').toUpperCase();
+          var timeParts = timePart.split(':');
+          var h = parseInt(timeParts[0], 10);
+          var m = parseInt(timeParts[1], 10);
+
+          if (period === 'AM' || period === 'PM') {
+            if (period === 'PM' && h !== 12) h += 12;
+            if (period === 'AM' && h === 12) h = 0;
+            return pad(h) + ':' + pad(m);
+          }
+
+          if (['asr', 'maghrib', 'isha'].indexOf(key) !== -1 && h >= 1 && h <= 7) {
+            h += 12;
+          }
+          return pad(h) + ':' + pad(m);
+        }
+        var PRAYER_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+        var PRAYER_NAMES = { fajr: 'Fajr', sunrise: 'Sunrise', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
+        function dayDataToPrayerTimes(dayData) {
+          return PRAYER_KEYS.map(function (key) {
+            var slot = dayData[key];
+            if (!slot) return { name: PRAYER_NAMES[key], time: '', iqamah: null, isNext: false };
+            return {
+              name: PRAYER_NAMES[key],
+              time: to24h(slot.start, key),
+              iqamah: slot.iqamah ? to24h(slot.iqamah, key) : null,
+              isNext: false
+            };
+          });
+        }
+        function getTodayKey() {
+          var d = new Date();
+          return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        }
+        function formatTime12h(timeStr) {
+          if (!timeStr) return '';
+          var parts = timeStr.split(':').map(Number);
+          var h = parts[0], m = parts[1];
+          var h12 = h % 12 || 12;
+          return h12 + ':' + pad(m);
+        }
+        function formatPeriod(timeStr) {
+          if (!timeStr) return '';
+          var h = parseInt(timeStr.split(':')[0], 10);
+          return h >= 12 ? 'PM' : 'AM';
+        }
+        function periodForPrayerName(name) {
+          if (name === 'Fajr' || name === 'Sunrise') return 'AM';
+          if (name === 'Dhuhr' || name === 'Asr' || name === 'Maghrib' || name === 'Isha') return 'PM';
+          return '';
+        }
+
+        var timeMain = document.getElementById('time-main');
+        var timePeriod = document.getElementById('time-period');
+        var gregorianDate = document.getElementById('gregorian-date');
+        var islamicDateEl = document.getElementById('islamic-date');
+        var nextCardEl = document.getElementById('next-card');
+        var nextHeadingEl = document.getElementById('next-heading');
+        var nextPrayerNameEl = document.getElementById('next-prayer-name');
+        var nextPrayerTypeEl = document.getElementById('next-prayer-type');
+        var nextDividerEl = document.getElementById('next-divider');
+        var countdownWrapEl = document.getElementById('next-countdown-wrap');
+        var countdownMainEl = document.getElementById('countdown-main');
+        var countdownSecondsEl = document.getElementById('countdown-seconds');
+        if (!timeMain || !timePeriod || !gregorianDate || !islamicDateEl || !nextCardEl || !nextHeadingEl || !nextPrayerNameEl || !nextPrayerTypeEl || !nextDividerEl || !countdownWrapEl || !countdownMainEl || !countdownSecondsEl) return;
+
+        var data = JSON.parse(prayerTimesDataJson || '{}');
+        var todayKey = getTodayKey();
+        var dayData = data[todayKey] || {};
+        var prayers = dayDataToPrayerTimes(dayData);
+        function hasAnyTimes() {
+          for (var i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) return true;
+          }
+          return false;
+        }
+        var dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        var hijriFormatter = new Intl.DateTimeFormat('en-CA', { calendar: 'islamic-umalqura', day: 'numeric', month: 'long', year: 'numeric' });
+
+        function ordinalDay(n) {
+          var v = n % 100;
+          return n + (v >= 11 && v <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
+        }
+
+        function formatHijri(date) {
+          try {
+            var parts = hijriFormatter.formatToParts(date);
+            var day = '', month = '', year = '';
+            for (var i = 0; i < parts.length; i++) {
+              if (parts[i].type === 'day') day = parts[i].value;
+              if (parts[i].type === 'month') month = parts[i].value;
+              if (parts[i].type === 'year') year = parts[i].value;
+            }
+            return ordinalDay(parseInt(day, 10)) + ' ' + month + ', ' + year + ' AH';
+          } catch (e) {
+            return '—';
+          }
+        }
+
+        function getNextTarget(now) {
+          var i;
+          var withTimes = [];
+          for (i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) withTimes.push(prayers[i]);
+          }
+          if (withTimes.length === 0) return null;
+          for (i = 0; i < withTimes.length; i++) {
+            var p = withTimes[i];
+            var adhan = p.time.split(':').map(Number);
+            var adhanDate = new Date(now);
+            adhanDate.setHours(adhan[0], adhan[1], 0, 0);
+            if (now < adhanDate) {
+              return { name: p.name, type: p.name === 'Sunrise' ? '' : 'Adhan', target: adhanDate };
+            }
+            if (p.iqamah) {
+              var iqamah = p.iqamah.split(':').map(Number);
+              var iqamahDate = new Date(now);
+              iqamahDate.setHours(iqamah[0], iqamah[1], 0, 0);
+              if (now < iqamahDate) {
+                return { name: p.name, type: 'Iqamah', target: iqamahDate };
+              }
+            }
+          }
+          var first = withTimes[0];
+          var adhanFirst = first.time.split(':').map(Number);
+          var next = new Date(now);
+          next.setHours(adhanFirst[0], adhanFirst[1], 0, 0);
+          next.setDate(next.getDate() + 1);
+          return { name: first.name, type: 'Adhan', target: next };
+        }
+
+        function getCurrentPrayer(now) {
+          var withTimes = [];
+          for (var i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) withTimes.push(prayers[i]);
+          }
+          if (withTimes.length === 0) return null;
+          var lastPassed = null;
+          for (var j = 0; j < withTimes.length; j++) {
+            var p = withTimes[j];
+            var adhan = p.time.split(':').map(Number);
+            var adhanDate = new Date(now);
+            adhanDate.setHours(adhan[0], adhan[1], 0, 0);
+            if (now >= adhanDate) {
+              lastPassed = p;
+            } else {
+              break;
+            }
+          }
+          if (!lastPassed) lastPassed = withTimes[withTimes.length - 1];
+          return lastPassed ? { name: lastPassed.name } : null;
+        }
+
+        function getOngoingPrayer(now) {
+          var fiveMinMs = 5 * 60 * 1000;
+          for (var i = 0; i < prayers.length; i++) {
+            var p = prayers[i];
+            if (p.name === 'Sunrise' || !p.iqamah) continue;
+            var iqamah = p.iqamah.split(':').map(Number);
+            var iqamahDate = new Date(now);
+            iqamahDate.setHours(iqamah[0], iqamah[1], 0, 0);
+            var endOngoing = iqamahDate.getTime() + fiveMinMs;
+            if (now.getTime() >= iqamahDate.getTime() && now.getTime() < endOngoing) {
+              return { name: p.name };
+            }
+          }
+          return null;
+        }
+
+        function getPreviewOngoingPrayer() {
+          if (document.location.search.indexOf('preview=ongoing') === -1) return null;
+          for (var i = 0; i < prayers.length; i++) {
+            var p = prayers[i];
+            if (p.name !== 'Sunrise' && p.iqamah) return { name: p.name };
+          }
+          return { name: 'Dhuhr' };
+        }
+
+        var stripCardEls = [];
+        var stripNameEls = [];
+        var stripTimeEls = [];
+        var stripPeriodEls = [];
+        var stripIqamahEls = [];
+        var stripIqamahTimeEls = [];
+        for (var si = 0; si < 6; si++) {
+          stripCardEls.push(document.getElementById('prayer-card-' + si));
+          stripNameEls.push(document.getElementById('prayer-name-' + si));
+          stripTimeEls.push(document.getElementById('prayer-time-' + si));
+          stripPeriodEls.push(document.getElementById('prayer-time-period-' + si));
+          stripIqamahEls.push(document.getElementById('prayer-iqamah-' + si));
+          stripIqamahTimeEls.push(document.getElementById('prayer-iqamah-time-' + si));
+        }
+
+        function updateStrip() {
+          var current = getCurrentPrayer(new Date());
+          var currentName = current ? current.name : null;
+          for (var i = 0; i < prayers.length; i++) {
+            prayers[i].isNext = prayers[i].name === currentName;
+            var card = stripCardEls[i];
+            var nameEl = stripNameEls[i];
+            var timeEl = stripTimeEls[i];
+            var periodEl = stripPeriodEls[i];
+            var iqamahEl = stripIqamahEls[i];
+            if (nameEl) nameEl.textContent = prayers[i].name.toUpperCase();
+            if (timeEl) timeEl.textContent = formatTime12h(prayers[i].time);
+            if (periodEl) periodEl.textContent = prayers[i].time ? periodForPrayerName(prayers[i].name) : '';
+            if (iqamahEl) {
+              if (prayers[i].iqamah) {
+                var iqamahTimeEl = stripIqamahTimeEls[i];
+                if (iqamahTimeEl) iqamahTimeEl.textContent = formatTime12h(prayers[i].iqamah);
+                iqamahEl.style.display = '';
+              } else {
+                iqamahEl.style.display = 'none';
+              }
+            }
+          }
+        }
+
+        var lastDateKey = todayKey;
+        updateStrip();
+
+        var tickTimeoutId = null;
+        var lastMinute = -1;
+
+        function tick() {
+          var d = new Date();
+          var m = d.getMinutes();
+          if (lastMinute === 40 && m === 41) {
+            location.reload();
+            return;
+          }
+          lastMinute = m;
+
+          var todayKeyNow = getTodayKey();
+          if (todayKeyNow !== lastDateKey && data[todayKeyNow]) {
+            lastDateKey = todayKeyNow;
+            dayData = data[todayKeyNow];
+            prayers = dayDataToPrayerTimes(dayData);
+            updateStrip();
+          }
+          var h = d.getHours();
+          var h12 = h % 12 || 12;
+          timeMain.textContent = pad(h12) + ':' + pad(m);
+          timePeriod.textContent = h >= 12 ? 'PM' : 'AM';
+          gregorianDate.textContent = d.toLocaleDateString('en-CA', dateOptions);
+          islamicDateEl.textContent = formatHijri(d);
+
+          if (!hasAnyTimes()) {
+            nextCardEl.style.display = 'none';
+            for (var ni = 0; ni < prayers.length; ni++) {
+              var blankCard = stripCardEls[ni];
+              if (blankCard) blankCard.classList.remove('bigscreen-prayer-card--next');
+            }
+            return;
+          }
+          nextCardEl.style.display = '';
+
+          var ongoing = getPreviewOngoingPrayer() || getOngoingPrayer(d);
+          if (ongoing) {
+            nextCardEl.classList.add('bigscreen-next-card--ongoing');
+            nextHeadingEl.textContent = 'Ongoing';
+            nextPrayerNameEl.textContent = ongoing.name;
+            nextPrayerTypeEl.textContent = 'Jamaah';
+            nextPrayerTypeEl.style.display = '';
+            nextDividerEl.style.display = 'none';
+            countdownWrapEl.style.display = 'none';
+            var currentName = ongoing.name;
+            for (var i = 0; i < prayers.length; i++) {
+              var card = stripCardEls[i];
+              if (card) card.classList.toggle('bigscreen-prayer-card--next', prayers[i].name === currentName);
+            }
+          } else {
+            nextCardEl.classList.remove('bigscreen-next-card--ongoing');
+            var next = getNextTarget(d);
+            nextHeadingEl.textContent = 'Time remaining till';
+            nextDividerEl.style.display = '';
+            var current = getCurrentPrayer(d);
+            var currentName = current ? current.name : null;
+            for (var i = 0; i < prayers.length; i++) {
+              var card = stripCardEls[i];
+              if (card) card.classList.toggle('bigscreen-prayer-card--next', prayers[i].name === currentName);
+            }
+            if (next) {
+              nextPrayerNameEl.textContent = next.name;
+              nextPrayerTypeEl.textContent = next.type;
+              nextPrayerTypeEl.style.display = next.type ? '' : 'none';
+              countdownWrapEl.style.display = '';
+              var diff = next.target - d;
+              if (diff <= 0) {
+                countdownMainEl.textContent = '00:00';
+                countdownSecondsEl.textContent = '00';
+              } else {
+                var totalSecs = Math.floor(diff / 1000);
+                var hours = Math.floor(totalSecs / 3600);
+                var mins = Math.floor((totalSecs % 3600) / 60);
+                var secs = totalSecs % 60;
+                countdownMainEl.textContent = pad(hours) + ':' + pad(mins);
+                countdownSecondsEl.textContent = pad(secs);
+              }
+            }
+          }
+        }
+
+        function scheduleTick() {
+          var nowMs = Date.now();
+          tick();
+          var delay = 1000 - (nowMs % 1000);
+          if (delay < 50) delay = 1000;
+          tickTimeoutId = setTimeout(function runTick() {
+            tickTimeoutId = null;
+            scheduleTick();
+          }, delay);
+        }
+        scheduleTick();
+        function cleanup() {
+          if (tickTimeoutId != null) {
+            clearTimeout(tickTimeoutId);
+            tickTimeoutId = null;
+          }
+        }
+        window.addEventListener('beforeunload', cleanup);
+        window.addEventListener('pagehide', cleanup);
+      })();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html.bigscreen-html,
+  html.bigscreen-html body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+</style>
+
+<style>
+  .bigscreen-page {
+    margin: 0;
+    font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+    height: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    background-color: #0a0e1a;
+    color: #e2e8f0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(0.75rem, 1.5vw, 1.5rem);
+    gap: clamp(0.5rem, 1.2vw, 1rem);
+    overflow: hidden;
+  }
+
+  :root {
+    --bigscreen-bg: #0a0e1a;
+    --bigscreen-card: #111827;
+    --bigscreen-accent: #c9a959;
+    --bigscreen-accent-dim: #8b6914;
+    --bigscreen-muted: #94a3b8;
+  }
+
+  .bigscreen-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    flex-shrink: 0;
+  }
+
+  .bigscreen-header-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .bigscreen-header-icon {
+    width: clamp(3.5rem, 7vw, 5.25rem);
+    height: auto;
+    display: block;
+    border-radius: 0.5rem;
+  }
+
+  .bigscreen-masjid-name {
+    font-size: clamp(1.6rem, 3.6vw, 4.5rem);
+    font-weight: 600;
+    margin: 0;
+    color: #fff;
+  }
+
+  .bigscreen-header-right {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    line-height: 1.2;
+  }
+
+  .bigscreen-islamic-date {
+    font-size: clamp(1.3rem, 2.5vw, 2.9rem);
+    color: #e2e8f0;
+    margin: 0;
+    line-height: 1.2;
+  }
+
+  .bigscreen-gregorian-date {
+    font-size: clamp(1.35rem, 2.5vw, 3.15rem);
+    font-weight: 600;
+    color: #fff;
+    margin: 0;
+    line-height: 1.2;
+  }
+
+  .bigscreen-main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(0.75rem, 1.5vw, 1.25rem);
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  @media (max-width: 56.25em) {
+    .bigscreen-main {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .bigscreen-left {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(0.5rem, 1.2vw, 1rem);
+    min-height: 0;
+  }
+
+  .bigscreen-right {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(0.5rem, 1.2vw, 1rem);
+    min-height: 0;
+  }
+
+  .bigscreen-card {
+    background: var(--bigscreen-card);
+    border-radius: 1rem;
+    padding: clamp(0.75rem, 1.5vw, 1.25rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .bigscreen-time-card {
+    align-items: center;
+  }
+
+  .bigscreen-classes-card {
+    justify-content: flex-start;
+  }
+
+  .bigscreen-classes-card .bigscreen-next-heading {
+    text-align: left;
+    margin: 0 0 0.75em;
+  }
+
+  .bigscreen-qr-card {
+    justify-content: center;
+  }
+
+  .bigscreen-qr-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(1rem, 2vw, 1.5rem);
+    width: 100%;
+  }
+
+  .bigscreen-qr-card .bigscreen-qr-heading {
+    font-size: clamp(1.45rem, 2.7vw, 3.15rem);
+    text-align: center;
+    margin: 0;
+    flex: 1;
+  }
+
+  .bigscreen-qr-link {
+    flex-shrink: 0;
+    display: block;
+    line-height: 0;
+  }
+
+  .bigscreen-qr-img {
+    display: block;
+    width: clamp(6.5rem, 16vw, 10.5rem);
+    height: auto;
+    border-radius: 0.5rem;
+  }
+
+  .bigscreen-time-display {
+    display: flex;
+    align-items: baseline;
+    gap: 0.08em;
+    font-size: clamp(5.95rem, 15.3vw, 9.9rem);
+    font-weight: 600;
+    color: #fff;
+    margin: 0;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .bigscreen-time-seconds {
+    font-size: 0.5em;
+    color: var(--bigscreen-muted);
+    line-height: 1;
+  }
+
+  .bigscreen-next-card {
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+  }
+
+  .bigscreen-next-heading {
+    font-size: clamp(1.1rem, 2vw, 2.4rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.4em;
+    text-align: center;
+  }
+
+  .bigscreen-next-body {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .bigscreen-next-left {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: clamp(0.5rem, 1vw, 0.85rem);
+    flex: 1;
+    padding-right: clamp(0.5rem, 1vw, 1rem);
+  }
+
+  .bigscreen-next-name {
+    font-size: clamp(1.5rem, 3.2vw, 3.9rem);
+    font-weight: 600;
+    color: #fff;
+    margin: 0;
+  }
+
+  .bigscreen-next-type {
+    font-size: clamp(1.5rem, 3.2vw, 3.9rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    margin: 0;
+  }
+
+  .bigscreen-next-card--ongoing {
+    background: var(--bigscreen-accent);
+    color: #0a0e1a;
+  }
+
+  .bigscreen-next-card--ongoing .bigscreen-next-heading {
+    display: inline-block;
+    font-size: clamp(1rem, 1.8vw, 2rem);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #0a0e1a;
+    background: rgba(0, 0, 0, 0.2);
+    padding: 0.25em 0.6em;
+    border-radius: 0.5rem;
+    margin: 0 0 0.5em;
+  }
+
+  .bigscreen-next-card--ongoing .bigscreen-next-name,
+  .bigscreen-next-card--ongoing .bigscreen-next-type {
+    font-size: clamp(1.9rem, 3.8vw, 4.5rem);
+    color: #0a0e1a;
+  }
+
+  .bigscreen-next-card--ongoing .bigscreen-next-type {
+    color: rgba(10, 14, 26, 0.85);
+  }
+
+  .bigscreen-next-divider {
+    width: 0.0625rem;
+    min-height: 1.5em;
+    background: rgba(148, 163, 184, 0.35);
+    flex-shrink: 0;
+  }
+
+  .bigscreen-next-right {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: clamp(0.5rem, 1vw, 1rem);
+  }
+
+  .bigscreen-next-time-display {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.08em;
+    font-size: clamp(3.2rem, 7.2vw, 8rem);
+    font-weight: 600;
+    margin: 0;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .bigscreen-next-time-main {
+    color: #fff;
+  }
+
+  .bigscreen-next-time-seconds {
+    font-size: 0.5em;
+    color: var(--bigscreen-accent);
+    line-height: 1;
+  }
+
+  .bigscreen-card-title {
+    font-size: clamp(1.2rem, 2.25vw, 2.5rem);
+    font-weight: 500;
+    color: #fff;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 0 0 0.75em;
+  }
+
+  .bigscreen-classes-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+  }
+
+  .bigscreen-class-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5em 0;
+    border-bottom: 0.0625rem solid rgba(255, 255, 255, 0.08);
+  }
+
+  .bigscreen-class-row:last-child {
+    border-bottom: none;
+  }
+
+  .bigscreen-class-time {
+    font-size: clamp(1.45rem, 2.5vw, 2.9rem);
+    font-weight: 600;
+    color: var(--bigscreen-accent);
+    background: rgba(201, 169, 89, 0.2);
+    padding: 0.25em 0.5em;
+    border-radius: 0.625rem;
+    white-space: nowrap;
+  }
+
+  .bigscreen-class-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1em;
+  }
+
+  .bigscreen-class-title {
+    font-size: clamp(1.25rem, 2.25vw, 2.5rem);
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .bigscreen-class-detail {
+    font-size: clamp(1.1rem, 1.8vw, 2rem);
+    color: var(--bigscreen-muted);
+  }
+
+  .bigscreen-class-tag {
+    font-size: clamp(0.9rem, 1.55vw, 1.8rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    background: rgba(148, 163, 184, 0.2);
+    padding: 0.2em 0.5em;
+    border-radius: 0.5rem;
+    white-space: nowrap;
+  }
+
+  .bigscreen-class-tag--highlight {
+    color: var(--bigscreen-accent);
+    background: rgba(201, 169, 89, 0.25);
+  }
+
+  .bigscreen-prayer-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: clamp(0.3rem, 0.6vw, 0.5rem);
+    flex: 0 0 min(27vh, 31%);
+    min-height: 0;
+  }
+
+  @media (max-width: 62.5em) {
+    .bigscreen-prayer-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  @media (max-width: 31.25em) {
+    .bigscreen-prayer-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .bigscreen-prayer-card {
+    background: var(--bigscreen-card);
+    border-radius: 0.875rem;
+    padding: clamp(0.5rem, 0.9vw, 0.85rem);
+    text-align: center;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .bigscreen-prayer-card--next {
+    background: var(--bigscreen-accent);
+    color: #0a0e1a;
+  }
+
+  .bigscreen-prayer-name {
+    font-size: clamp(1rem, 1.8vw, 2rem);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.9rem;
+  }
+
+  .bigscreen-prayer-time {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.08em;
+    font-size: clamp(1.95rem, 3.5vw, 4.05rem);
+    font-weight: 600;
+    margin: 0;
+    line-height: 1;
+  }
+
+  .bigscreen-prayer-time-period {
+    font-size: 0.5em;
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    line-height: 1;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-time-period {
+    color: rgba(61, 41, 20, 0.75);
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-time {
+    color: #0a0e1a;
+  }
+
+  .bigscreen-prayer-iqamah {
+    margin: 0.05rem 0 0;
+  }
+
+  .bigscreen-prayer-iqamah-label {
+    font-size: clamp(1.1rem, 1.8vw, 2rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+  }
+
+  .bigscreen-prayer-iqamah-time {
+    font-size: clamp(1.6rem, 2.8vw, 3.15rem);
+    font-weight: 600;
+    color: var(--bigscreen-accent);
+    margin-left: 0.15em;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-iqamah-label {
+    color: #3d2914;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-iqamah-time {
+    color: #3d2914;
+  }
+</style>

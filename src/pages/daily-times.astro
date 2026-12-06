@@ -1,0 +1,981 @@
+---
+import { siteDetails } from '@/data/siteDetails';
+import prayerTimesData from '@/data/prayer-times.json';
+
+const PRAYER_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
+const PRAYER_NAMES: Record<(typeof PRAYER_KEYS)[number], string> = {
+  fajr: 'Fajr',
+  sunrise: 'Sunrise',
+  dhuhr: 'Dhuhr',
+  asr: 'Asr',
+  maghrib: 'Maghrib',
+  isha: 'Isha',
+};
+
+function to24h(timeStr: string, key: string): string {
+  if (!timeStr) return '';
+  const trimmed = timeStr.trim();
+
+  // Handle formats with an explicit period, e.g. "5:57:00 AM" or "5:57 AM"
+  const [timePart, periodRaw] = trimmed.split(' ');
+  const [hStr, mStr] = timePart.split(':');
+  let h = Number(hStr);
+  const m = Number(mStr);
+  const period = periodRaw?.toUpperCase();
+
+  if (period === 'AM' || period === 'PM') {
+    if (period === 'PM' && h !== 12) h += 12;
+    if (period === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  // Fallback for older data without AM/PM (assume early-evening prayers are PM)
+  if (['asr', 'maghrib', 'isha'].includes(key) && h >= 1 && h <= 7) {
+    h += 12;
+  }
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+type DayData = Record<string, { start: string; iqamah?: string }>;
+
+function dayDataToPrayerTimes(dayData: DayData): { name: string; time: string; iqamah: string | null; isNext: boolean }[] {
+  const list = PRAYER_KEYS.map((key) => {
+    const slot = dayData[key];
+    if (!slot) return { name: PRAYER_NAMES[key], time: '', iqamah: null, isNext: false };
+    const time = to24h(slot.start, key);
+    const iqamah = slot.iqamah ? to24h(slot.iqamah, key) : null;
+    return { name: PRAYER_NAMES[key], time, iqamah, isNext: false };
+  });
+  const now = new Date();
+  let currentName: string | null = null;
+  for (let i = 0; i < list.length; i++) {
+    if (!list[i].time) continue;
+    const [h, m] = list[i].time.split(':').map(Number);
+    const adhanDate = new Date(now);
+    adhanDate.setHours(h, m, 0, 0);
+    if (now >= adhanDate) currentName = list[i].name;
+    else break;
+  }
+  const withTimes = list.filter((p) => p.time);
+  if (!currentName && withTimes.length) currentName = withTimes[withTimes.length - 1].name;
+  if (currentName) {
+    for (let i = 0; i < list.length; i++) list[i].isNext = list[i].name === currentName;
+  }
+  return list;
+}
+
+function getTodayKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const todayKey = getTodayKey();
+const dayData = (prayerTimesData as Record<string, DayData>)[todayKey] ?? {};
+const prayerTimes = dayDataToPrayerTimes(dayData);
+const hasTimes = prayerTimes.some((p) => p.time);
+
+function timeTo12h(t: string) {
+  if (!t) return '';
+  const [h, m] = t.split(':').map(Number);
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')}`;
+}
+
+function timeToPeriod(t: string, prayerName?: string) {
+  if (!t) return '';
+  if (prayerName) {
+    if (['Fajr', 'Sunrise'].includes(prayerName)) return 'AM';
+    if (['Dhuhr', 'Asr', 'Maghrib', 'Isha'].includes(prayerName)) return 'PM';
+  }
+  const [h] = t.split(':').map(Number);
+  return h >= 12 ? 'PM' : 'AM';
+}
+---
+
+<!doctype html>
+<html lang="en" class="daily-times-html">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Daily Prayer Times | {siteDetails.metadata.title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+    <link rel="icon" type="image/png" href="/images/logo.png" />
+  </head>
+  <body class="daily-times-page">
+    <main class="daily-times-main">
+      <div class="daily-times-dates-row">
+        <div class="daily-times-clock" aria-label="Current time">
+          <p class="bigscreen-time-display daily-times-time-display">
+            <span id="time-main">12:00</span><span class="bigscreen-time-seconds" id="time-period">PM</span>
+          </p>
+        </div>
+        <div class="daily-times-dates">
+          <p class="bigscreen-islamic-date daily-times-islamic-date" id="islamic-date">—</p>
+          <p class="bigscreen-gregorian-date daily-times-gregorian-date" id="gregorian-date">—</p>
+        </div>
+      </div>
+      <section class="daily-times-next-card bigscreen-card bigscreen-next-card" style={hasTimes ? undefined : 'display:none'}>
+        <h2 class="bigscreen-next-heading">Time remaining till</h2>
+        <div class="bigscreen-next-body">
+          <div class="bigscreen-next-left">
+            <span class="bigscreen-next-name" id="next-prayer-name">Dhuhr</span>
+            <span class="bigscreen-next-type" id="next-prayer-type">Adhan</span>
+          </div>
+          <div class="bigscreen-next-divider" aria-hidden="true"></div>
+          <div class="bigscreen-next-right">
+            <p class="bigscreen-next-time-display">
+              <span class="bigscreen-next-time-main" id="countdown-main">00:45</span>
+              <span class="bigscreen-next-time-seconds" id="countdown-seconds">12</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="daily-times-table-wrap" aria-label="Today's prayer times">
+        <div class="daily-times-table">
+          <div class="daily-times-row daily-times-header" role="row">
+            <span class="daily-times-cell daily-times-cell-name" role="columnheader"></span>
+            <span class="daily-times-cell daily-times-cell-adhan" role="columnheader">Adhan</span>
+            <span class="daily-times-cell daily-times-cell-iqamah" role="columnheader">Iqamah</span>
+          </div>
+          {prayerTimes.map((p, i) => (
+            <div class={`daily-times-row daily-times-data-row ${p.isNext ? 'bigscreen-prayer-card--next' : ''} ${!p.iqamah ? 'daily-times-row--no-iqamah' : ''}`} id={`prayer-card-${i}`} data-prayer-index={i} role="row">
+              <span class="daily-times-cell daily-times-cell-name" data-label="">
+                <span class="bigscreen-prayer-name" id={`prayer-name-${i}`}>{p.name}</span>
+              </span>
+              <span class="daily-times-cell daily-times-cell-adhan" data-label="Adhan">
+                <span class="daily-times-time">
+                  <span id={`prayer-time-${i}`}>{timeTo12h(p.time)}</span>
+                  <span class="bigscreen-prayer-time-period" id={`prayer-time-period-${i}`} aria-hidden="true">{timeToPeriod(p.time, p.name)}</span>
+                </span>
+              </span>
+              <span class="daily-times-cell daily-times-cell-iqamah" data-label="Iqamah">
+                <span class="daily-times-iqamah" id={`prayer-iqamah-${i}`} style={p.iqamah ? undefined : 'display:none'}>
+                  <span class="bigscreen-prayer-iqamah-time" id={`prayer-iqamah-time-${i}`}>{p.iqamah ? timeTo12h(p.iqamah) : ''}</span>
+                  <span class="daily-times-period" id={`prayer-iqamah-period-${i}`} aria-hidden="true">{p.iqamah ? timeToPeriod(p.iqamah, p.name) : ''}</span>
+                </span>
+                <span class="daily-times-no-iqamah" id={`prayer-iqamah-fallback-${i}`} style={p.iqamah ? 'display:none' : undefined} aria-hidden="true">—</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <script define:vars={{ prayerTimesDataJson: JSON.stringify(prayerTimesData) }}>
+      (function () {
+        function pad(n) {
+          return String(n).padStart(2, '0');
+        }
+        function to24h(timeStr, key) {
+          if (!timeStr) return '';
+          var trimmed = String(timeStr).trim();
+          var split = trimmed.split(' ');
+          var timePart = split[0];
+          var period = (split[1] || '').toUpperCase();
+          var timeParts = timePart.split(':');
+          var h = parseInt(timeParts[0], 10);
+          var m = parseInt(timeParts[1], 10);
+
+          if (period === 'AM' || period === 'PM') {
+            if (period === 'PM' && h !== 12) h += 12;
+            if (period === 'AM' && h === 12) h = 0;
+            return pad(h) + ':' + pad(m);
+          }
+
+          if (['asr', 'maghrib', 'isha'].indexOf(key) !== -1 && h >= 1 && h <= 7) {
+            h += 12;
+          }
+          return pad(h) + ':' + pad(m);
+        }
+        var PRAYER_KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+        var PRAYER_NAMES = { fajr: 'Fajr', sunrise: 'Sunrise', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
+        function dayDataToPrayerTimes(dayData) {
+          return PRAYER_KEYS.map(function (key) {
+            var slot = dayData[key];
+            if (!slot) return { name: PRAYER_NAMES[key], time: '', iqamah: null, isNext: false };
+            return {
+              name: PRAYER_NAMES[key],
+              time: to24h(slot.start, key),
+              iqamah: slot.iqamah ? to24h(slot.iqamah, key) : null,
+              isNext: false
+            };
+          });
+        }
+        function getTodayKey() {
+          var d = new Date();
+          return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        }
+        function formatTime12h(timeStr) {
+          if (!timeStr) return '';
+          var parts = timeStr.split(':').map(Number);
+          var h = parts[0], m = parts[1];
+          var h12 = h % 12 || 12;
+          return h12 + ':' + pad(m);
+        }
+        function formatPeriod(timeStr) {
+          if (!timeStr) return '';
+          var h = parseInt(timeStr.split(':')[0], 10);
+          return h >= 12 ? 'PM' : 'AM';
+        }
+        function periodForPrayerName(name) {
+          if (name === 'Fajr' || name === 'Sunrise') return 'AM';
+          if (name === 'Dhuhr' || name === 'Asr' || name === 'Maghrib' || name === 'Isha') return 'PM';
+          return '';
+        }
+
+        var timeMainEl = document.getElementById('time-main');
+        var timePeriodEl = document.getElementById('time-period');
+        var nextCardEl = document.querySelector('.daily-times-next-card');
+        var nextPrayerNameEl = document.getElementById('next-prayer-name');
+        var nextPrayerTypeEl = document.getElementById('next-prayer-type');
+        var countdownMainEl = document.getElementById('countdown-main');
+        var countdownSecondsEl = document.getElementById('countdown-seconds');
+        var gregorianDateEl = document.getElementById('gregorian-date');
+        var islamicDateEl = document.getElementById('islamic-date');
+        if (!nextPrayerNameEl || !nextPrayerTypeEl || !countdownMainEl || !countdownSecondsEl || !gregorianDateEl || !islamicDateEl) return;
+
+        var dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        var hijriFormatter = new Intl.DateTimeFormat('en-CA', { calendar: 'islamic-umalqura', day: 'numeric', month: 'long', year: 'numeric' });
+        function ordinalDay(n) {
+          var v = n % 100;
+          return n + (v >= 11 && v <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
+        }
+        function formatHijri(date) {
+          try {
+            var parts = hijriFormatter.formatToParts(date);
+            var day = '', month = '', year = '';
+            for (var i = 0; i < parts.length; i++) {
+              if (parts[i].type === 'day') day = parts[i].value;
+              if (parts[i].type === 'month') month = parts[i].value;
+              if (parts[i].type === 'year') year = parts[i].value;
+            }
+            return ordinalDay(parseInt(day, 10)) + ' ' + month + ', ' + year + ' AH';
+          } catch (e) {
+            return '—';
+          }
+        }
+
+        var data = JSON.parse(prayerTimesDataJson || '{}');
+        var todayKey = getTodayKey();
+        var dayData = data[todayKey] || {};
+        var prayers = dayDataToPrayerTimes(dayData);
+        function hasAnyTimes() {
+          for (var i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) return true;
+          }
+          return false;
+        }
+
+        function getNextTarget(now) {
+          var i;
+          var withTimes = [];
+          for (i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) withTimes.push(prayers[i]);
+          }
+          if (withTimes.length === 0) return null;
+          for (i = 0; i < withTimes.length; i++) {
+            var p = withTimes[i];
+            var adhan = p.time.split(':').map(Number);
+            var adhanDate = new Date(now);
+            adhanDate.setHours(adhan[0], adhan[1], 0, 0);
+            if (now < adhanDate) {
+              return { name: p.name, type: p.name === 'Sunrise' ? '' : 'Adhan', target: adhanDate };
+            }
+            if (p.iqamah) {
+              var iqamah = p.iqamah.split(':').map(Number);
+              var iqamahDate = new Date(now);
+              iqamahDate.setHours(iqamah[0], iqamah[1], 0, 0);
+              if (now < iqamahDate) {
+                return { name: p.name, type: 'Iqamah', target: iqamahDate };
+              }
+            }
+          }
+          var first = withTimes[0];
+          var adhanFirst = first.time.split(':').map(Number);
+          var next = new Date(now);
+          next.setHours(adhanFirst[0], adhanFirst[1], 0, 0);
+          next.setDate(next.getDate() + 1);
+          return { name: first.name, type: 'Adhan', target: next };
+        }
+
+        function getCurrentPrayer(now) {
+          var withTimes = [];
+          for (var i = 0; i < prayers.length; i++) {
+            if (prayers[i].time) withTimes.push(prayers[i]);
+          }
+          if (withTimes.length === 0) return null;
+          var lastPassed = null;
+          for (var j = 0; j < withTimes.length; j++) {
+            var p = withTimes[j];
+            var adhan = p.time.split(':').map(Number);
+            var adhanDate = new Date(now);
+            adhanDate.setHours(adhan[0], adhan[1], 0, 0);
+            if (now >= adhanDate) {
+              lastPassed = p;
+            } else {
+              break;
+            }
+          }
+          if (!lastPassed) lastPassed = withTimes[withTimes.length - 1];
+          return lastPassed ? { name: lastPassed.name } : null;
+        }
+
+        var stripCardEls = [];
+        var stripNameEls = [];
+        var stripTimeEls = [];
+        var stripPeriodEls = [];
+        var stripIqamahEls = [];
+        var stripIqamahFallbackEls = [];
+        var stripIqamahTimeEls = [];
+        var stripIqamahPeriodEls = [];
+        for (var si = 0; si < 6; si++) {
+          stripCardEls.push(document.getElementById('prayer-card-' + si));
+          stripNameEls.push(document.getElementById('prayer-name-' + si));
+          stripTimeEls.push(document.getElementById('prayer-time-' + si));
+          stripPeriodEls.push(document.getElementById('prayer-time-period-' + si));
+          stripIqamahEls.push(document.getElementById('prayer-iqamah-' + si));
+          stripIqamahFallbackEls.push(document.getElementById('prayer-iqamah-fallback-' + si));
+          stripIqamahTimeEls.push(document.getElementById('prayer-iqamah-time-' + si));
+          stripIqamahPeriodEls.push(document.getElementById('prayer-iqamah-period-' + si));
+        }
+
+        function updateStrip() {
+          var current = getCurrentPrayer(new Date());
+          var currentName = current ? current.name : null;
+          for (var i = 0; i < prayers.length; i++) {
+            prayers[i].isNext = prayers[i].name === currentName;
+            var card = stripCardEls[i];
+            var nameEl = stripNameEls[i];
+            var timeEl = stripTimeEls[i];
+            var periodEl = stripPeriodEls[i];
+            var iqamahEl = stripIqamahEls[i];
+            if (card) {
+              card.classList.toggle('bigscreen-prayer-card--next', prayers[i].isNext);
+              card.classList.toggle('daily-times-row--no-iqamah', !prayers[i].iqamah);
+            }
+            if (nameEl) nameEl.textContent = prayers[i].name.toUpperCase();
+            if (timeEl) timeEl.textContent = formatTime12h(prayers[i].time);
+            if (periodEl) periodEl.textContent = prayers[i].time ? periodForPrayerName(prayers[i].name) : '';
+            if (iqamahEl) {
+              var iqamahFallbackEl = stripIqamahFallbackEls[i];
+              if (prayers[i].iqamah) {
+                var iqamahTimeEl = stripIqamahTimeEls[i];
+                var iqamahPeriodEl = stripIqamahPeriodEls[i];
+                if (iqamahTimeEl) iqamahTimeEl.textContent = formatTime12h(prayers[i].iqamah);
+                if (iqamahPeriodEl) iqamahPeriodEl.textContent = periodForPrayerName(prayers[i].name);
+                iqamahEl.style.display = '';
+                if (iqamahFallbackEl) iqamahFallbackEl.style.display = 'none';
+              } else {
+                iqamahEl.style.display = 'none';
+                if (iqamahFallbackEl) iqamahFallbackEl.style.display = '';
+              }
+            }
+          }
+        }
+
+        var lastDateKey = todayKey;
+        updateStrip();
+
+        var tickTimeoutId = null;
+        var lastMinute = -1;
+
+        function tick() {
+          var d = new Date();
+          var m = d.getMinutes();
+          if (lastMinute === 40 && m === 41) {
+            location.reload();
+            return;
+          }
+          lastMinute = m;
+
+          if (timeMainEl && timePeriodEl) {
+            var h = d.getHours();
+            var h12 = h % 12 || 12;
+            timeMainEl.textContent = pad(h12) + ':' + pad(m);
+            timePeriodEl.textContent = h >= 12 ? 'PM' : 'AM';
+          }
+          gregorianDateEl.textContent = d.toLocaleDateString('en-CA', dateOptions);
+          islamicDateEl.textContent = formatHijri(d);
+          var todayKeyNow = getTodayKey();
+          if (todayKeyNow !== lastDateKey && data[todayKeyNow]) {
+            lastDateKey = todayKeyNow;
+            dayData = data[todayKeyNow];
+            prayers = dayDataToPrayerTimes(dayData);
+            updateStrip();
+          } else {
+            updateStrip();
+          }
+          var next = hasAnyTimes() ? getNextTarget(d) : null;
+          if (nextCardEl) nextCardEl.style.display = next ? '' : 'none';
+          if (next) {
+            nextPrayerNameEl.textContent = next.name;
+            nextPrayerTypeEl.textContent = next.type;
+            nextPrayerTypeEl.style.display = next.type ? '' : 'none';
+            var diff = next.target - d;
+            if (diff <= 0) {
+              countdownMainEl.textContent = '00:00';
+              countdownSecondsEl.textContent = '00';
+            } else {
+              var totalSecs = Math.floor(diff / 1000);
+              var hours = Math.floor(totalSecs / 3600);
+              var mins = Math.floor((totalSecs % 3600) / 60);
+              var secs = totalSecs % 60;
+              countdownMainEl.textContent = pad(hours) + ':' + pad(mins);
+              countdownSecondsEl.textContent = pad(secs);
+            }
+          } else {
+            nextPrayerNameEl.textContent = '';
+            nextPrayerTypeEl.textContent = '';
+            nextPrayerTypeEl.style.display = 'none';
+            countdownMainEl.textContent = '';
+            countdownSecondsEl.textContent = '';
+          }
+        }
+
+        function scheduleTick() {
+          var nowMs = Date.now();
+          tick();
+          var delay = 1000 - (nowMs % 1000);
+          if (delay < 50) delay = 1000;
+          tickTimeoutId = setTimeout(function runTick() {
+            tickTimeoutId = null;
+            scheduleTick();
+          }, delay);
+        }
+        scheduleTick();
+        function cleanup() {
+          if (tickTimeoutId != null) {
+            clearTimeout(tickTimeoutId);
+            tickTimeoutId = null;
+          }
+        }
+        window.addEventListener('beforeunload', cleanup);
+        window.addEventListener('pagehide', cleanup);
+      })();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html.daily-times-html,
+  html.daily-times-html body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
+  }
+</style>
+
+<style>
+  :root {
+    --bigscreen-bg: #0a0e1a;
+    --bigscreen-card: #111827;
+    --bigscreen-accent: #c9a959;
+    --bigscreen-muted: #94a3b8;
+  }
+
+  .daily-times-page {
+    margin: 0;
+    font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: 100%;
+    width: 100%;
+    max-width: 100vw;
+    background-color: var(--bigscreen-bg);
+    color: #e2e8f0;
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .bigscreen-card {
+    background: var(--bigscreen-card);
+    border-radius: clamp(0.75rem, 2vmin, 1.5rem);
+    padding: clamp(0.75rem, 1.5vw, 1.25rem);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .bigscreen-next-card {
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+  }
+
+  .bigscreen-next-heading {
+    font-size: clamp(1.3rem, 2.1vw, 1.7rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.4em;
+    text-align: center;
+  }
+
+  .bigscreen-next-body {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 0;
+    width: 100%;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .bigscreen-next-left {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: clamp(0.5rem, 1vw, 0.85rem);
+    flex: 1;
+    padding-right: clamp(0.5rem, 1vw, 1rem);
+  }
+
+  .bigscreen-next-name {
+    font-size: clamp(2.3rem, 4.2vw, 3.4rem);
+    font-weight: 500;
+    color: #fff;
+    margin: 0;
+  }
+
+  .bigscreen-next-type {
+    font-size: clamp(2.3rem, 4.2vw, 3.4rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    margin: 0;
+  }
+
+  .bigscreen-next-divider {
+    width: 0.0625rem;
+    min-height: 1.5em;
+    background: rgba(148, 163, 184, 0.35);
+    flex-shrink: 0;
+  }
+
+  .bigscreen-next-right {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: clamp(0.5rem, 1vw, 1rem);
+  }
+
+  .bigscreen-next-time-display {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.08em;
+    font-size: clamp(3.5rem, 7.5vw, 6rem);
+    font-weight: 600;
+    margin: 0;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .bigscreen-next-time-main {
+    color: #fff;
+  }
+
+  .bigscreen-next-time-seconds {
+    font-size: 0.5em;
+    color: var(--bigscreen-accent);
+    line-height: 1;
+  }
+
+  .bigscreen-prayer-card {
+    background: var(--bigscreen-card);
+    border-radius: clamp(0.65rem, 1.75vmin, 1.25rem);
+    padding: clamp(0.5rem, 0.9vw, 0.85rem);
+    text-align: center;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .bigscreen-prayer-card--next {
+    background: var(--bigscreen-accent);
+    color: #0a0e1a;
+  }
+
+  .bigscreen-prayer-name {
+    font-size: clamp(1.2rem, 1.8vw, 1.55rem);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 0.65rem;
+  }
+
+  .daily-times-table-wrap .bigscreen-prayer-name {
+    font-weight: 400;
+  }
+
+  .bigscreen-prayer-time {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.08em;
+    font-size: clamp(2.4rem, 3.8vw, 3.4rem);
+    font-weight: 500;
+    margin: 0;
+    line-height: 1;
+  }
+
+  .bigscreen-prayer-time-period {
+    font-size: 0.65em;
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+    line-height: 1;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-time-period {
+    color: rgba(61, 41, 20, 0.75);
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-time {
+    color: #0a0e1a;
+  }
+
+  .bigscreen-prayer-iqamah {
+    margin: 0.05rem 0 0;
+  }
+
+  .bigscreen-prayer-iqamah-label {
+    font-size: clamp(1.2rem, 1.7vw, 1.45rem);
+    font-weight: 500;
+    color: var(--bigscreen-muted);
+  }
+
+  .bigscreen-prayer-iqamah-time {
+    font-size: clamp(2rem, 3.1vw, 2.6rem);
+    font-weight: 500;
+    color: var(--bigscreen-accent);
+    margin-left: 0.35em;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-iqamah-label {
+    color: #3d2914;
+  }
+
+  .bigscreen-prayer-card--next .bigscreen-prayer-iqamah-time {
+    color: #3d2914;
+  }
+
+  .daily-times-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: clamp(0.5rem, 1dvh, 0.75rem);
+    max-width: 52rem;
+    margin: 0 auto;
+    width: 100%;
+    padding: clamp(0.75rem, 2dvh, 1.25rem) clamp(0.75rem, 3vw, 1.25rem);
+    box-sizing: border-box;
+    min-width: 0;
+  }
+
+  .daily-times-dates-row {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .daily-times-clock {
+    flex-shrink: 0;
+  }
+
+  .daily-times-time-display {
+    display: flex;
+    align-items: baseline;
+    gap: 0.08em;
+    font-size: clamp(1.5rem, 4.5vw, 2.75rem);
+    font-weight: 600;
+    color: #e2e8f0;
+    margin: 0;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .daily-times-time-display .bigscreen-time-seconds {
+    font-size: 0.5em;
+    color: var(--bigscreen-muted);
+  }
+
+  .daily-times-dates {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.05rem;
+    line-height: 1.2;
+    text-align: right;
+  }
+
+  .daily-times-islamic-date {
+    font-size: clamp(0.9rem, 1.7vw, 1.25rem);
+    color: var(--bigscreen-muted);
+    margin: 0;
+  }
+
+  .daily-times-gregorian-date {
+    font-size: clamp(1rem, 1.9vw, 1.4rem);
+    font-weight: 600;
+    color: #e2e8f0;
+    margin: 0;
+  }
+
+  .daily-times-next-card {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: clamp(1rem, 2.5dvh, 1.5rem) 1.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    container-type: size;
+    container-name: next-card;
+  }
+
+  .daily-times-next-card .bigscreen-next-heading {
+    font-size: clamp(1rem, 2.5vw, 1.4rem);
+  }
+
+  .daily-times-next-card .bigscreen-next-name,
+  .daily-times-next-card .bigscreen-next-type {
+    font-size: min(3.5rem, 24cqh);
+  }
+
+  .daily-times-next-card .bigscreen-next-time-display {
+    font-size: min(6.75rem, 45cqh);
+  }
+
+  /* Prayer table has highest priority: takes 6 parts of space, doesn't shrink */
+  .daily-times-table-wrap {
+    flex: 6 0 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  .daily-times-table {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: clamp(0.2rem, 0.5dvh, 0.45rem);
+  }
+
+  .daily-times-row {
+    display: grid;
+    grid-template-columns: 1fr minmax(4.5rem, auto) minmax(4.5rem, auto);
+    gap: 0.75rem 1.25rem;
+    align-items: center;
+    padding: clamp(0.5rem, 1dvh, 0.85rem) clamp(0.75rem, 3vw, 1.25rem);
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .daily-times-header {
+    flex-shrink: 0;
+    font-size: clamp(0.95rem, 2.5vw, 1.4rem);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--bigscreen-muted);
+    padding-bottom: 0.25rem;
+  }
+
+  .daily-times-header .daily-times-cell-name {
+    text-align: left;
+  }
+
+  .daily-times-header .daily-times-cell-adhan,
+  .daily-times-header .daily-times-cell-iqamah {
+    text-align: right;
+    font-size: clamp(1rem, 2.5vw, 1.4rem) !important;
+  }
+
+  .daily-times-data-row {
+    flex: 1;
+    min-height: 2rem;
+    background: var(--bigscreen-card);
+    border-radius: clamp(0.5rem, 1.5vmin, 1.1rem);
+    container-type: size;
+    container-name: prayer-row;
+  }
+
+  .daily-times-row--no-iqamah .daily-times-cell-adhan {
+    grid-column: 2 / 4;
+    text-align: center;
+  }
+
+  .daily-times-row--no-iqamah .daily-times-cell-iqamah {
+    display: none;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next {
+    background: var(--bigscreen-accent);
+    color: #0a0e1a;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .bigscreen-prayer-name,
+  .daily-times-data-row.bigscreen-prayer-card--next .daily-times-time {
+    color: #0a0e1a;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .daily-times-cell-name .bigscreen-prayer-name {
+    color: #0a0e1a;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .bigscreen-prayer-time-period {
+    color: #5a4a2e;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .bigscreen-prayer-iqamah-time {
+    color: #0a0e1a;
+  }
+
+  .daily-times-cell-name {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Prayer name in table rows */
+  .daily-times-table .daily-times-data-row .daily-times-cell-name .bigscreen-prayer-name {
+    font-size: clamp(1rem, 2.5vw, 1.4rem);
+    font-weight: 300 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 0;
+    color: #b8c5d4;
+    line-height: 1.1;
+  }
+
+  .daily-times-table .daily-times-data-row.bigscreen-prayer-card--next .daily-times-cell-name .bigscreen-prayer-name {
+    color: #0a0e1a;
+  }
+
+  .daily-times-cell-adhan .daily-times-time,
+  .daily-times-cell-iqamah .daily-times-iqamah {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.12em;
+  }
+
+  /* Time cells: scale with row height to fill row (priority display) */
+  .daily-times-data-row .daily-times-cell-adhan,
+  .daily-times-data-row .daily-times-cell-iqamah {
+    text-align: right;
+    font-size: min(2.92rem, 53cqh);
+    font-weight: 600;
+    min-width: 0;
+    padding-right: 0.15em;
+    overflow: visible;
+    white-space: nowrap;
+    line-height: 1.1;
+  }
+
+  .daily-times-table .daily-times-header .daily-times-cell-adhan,
+  .daily-times-table .daily-times-header .daily-times-cell-iqamah {
+    font-size: clamp(1rem, 2.5vw, 1.4rem) !important;
+  }
+
+  .daily-times-cell-iqamah {
+    padding-right: 0.35em;
+  }
+
+  .daily-times-data-row .daily-times-cell-adhan .bigscreen-prayer-time-period,
+  .daily-times-data-row .daily-times-period {
+    font-size: 0.65em;
+    font-weight: 600;
+    color: var(--bigscreen-muted);
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .daily-times-cell-adhan .bigscreen-prayer-time-period {
+    color: #5a4a2e;
+  }
+
+  .daily-times-data-row .daily-times-cell-iqamah .bigscreen-prayer-iqamah-time {
+    font-size: 1em;
+    font-weight: 600;
+    color: inherit;
+  }
+
+  .daily-times-data-row.bigscreen-prayer-card--next .bigscreen-prayer-time-period,
+  .daily-times-data-row.bigscreen-prayer-card--next .daily-times-period {
+    color: #5a4a2e;
+  }
+
+  .daily-times-no-iqamah {
+    color: var(--bigscreen-muted);
+    font-weight: 500;
+  }
+
+  /* Larger fonts on big screens / TVs (prayer rows and next card use container-based scaling) */
+  @media (min-width: 1024px), (min-height: 800px) {
+    .daily-times-next-card .bigscreen-next-name,
+    .daily-times-next-card .bigscreen-next-type {
+      font-size: min(4.5rem, 32cqh);
+    }
+    .daily-times-next-card .bigscreen-next-time-display {
+      font-size: min(9rem, 60cqh);
+    }
+    .bigscreen-next-heading {
+      font-size: clamp(1.5rem, 2.5vw, 2.2rem);
+    }
+    .bigscreen-next-name,
+    .bigscreen-next-type {
+      font-size: clamp(2.6rem, 5vw, 4.5rem);
+    }
+    .bigscreen-next-time-display {
+      font-size: clamp(4rem, 8vw, 7.5rem);
+    }
+    .bigscreen-prayer-name {
+      font-size: clamp(1.4rem, 2.2vw, 2rem);
+    }
+    .bigscreen-prayer-time {
+      font-size: clamp(2.8rem, 4.5vw, 4.25rem);
+    }
+    .bigscreen-prayer-iqamah-label {
+      font-size: clamp(1.4rem, 2vw, 1.9rem);
+    }
+    .bigscreen-prayer-iqamah-time {
+      font-size: clamp(2.4rem, 3.5vw, 3.25rem);
+    }
+    .daily-times-time-display {
+      font-size: clamp(1.75rem, 5vw, 3.25rem);
+    }
+    .daily-times-islamic-date {
+      font-size: clamp(1rem, 1.9vw, 1.45rem);
+    }
+    .daily-times-gregorian-date {
+      font-size: clamp(1.15rem, 2.2vw, 1.65rem);
+    }
+    .daily-times-header {
+      font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+    }
+    .daily-times-header .daily-times-cell-adhan,
+    .daily-times-header .daily-times-cell-iqamah,
+    .daily-times-table .daily-times-header .daily-times-cell-adhan,
+    .daily-times-table .daily-times-header .daily-times-cell-iqamah {
+      font-size: 1.4rem !important;
+    }
+  }
+</style>

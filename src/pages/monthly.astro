@@ -36,28 +36,11 @@ for (const key of Object.keys(data).sort()) {
   monthMap.get(monthKey)!.push({ key, day: Number(key.slice(8, 10)), data: data[key] });
 }
 
-const hijriFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', calendar: 'islamic-umalqura', month: 'long', year: 'numeric' });
-function hijriParts(date: Date) {
-  const parts = hijriFmt.formatToParts(date);
-  return {
-    month: parts.find((p) => p.type === 'month')?.value ?? '',
-    year: (parts.find((p) => p.type === 'year')?.value ?? '').replace(/\D/g, ''),
-  };
-}
-function hijriRange(first: Date, last: Date): string {
-  const a = hijriParts(first);
-  const b = hijriParts(last);
-  if (a.month === b.month && a.year === b.year) return `${a.month} ${a.year} AH`;
-  if (a.year === b.year) return `${a.month} – ${b.month} ${b.year} AH`;
-  return `${a.month} ${a.year} – ${b.month} ${b.year} AH`;
-}
-
 type Column = { kind: 'date' } | { kind: 'adhan'; prayer: string } | { kind: 'iqamah'; prayer: string };
 
 const months = [...monthMap.entries()].map(([monthKey, days]) => {
   const [y, m] = monthKey.split('-').map(Number);
   const title = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-  const hijri = hijriRange(new Date(Date.UTC(y, m - 1, days[0].day)), new Date(Date.UTC(y, m - 1, days[days.length - 1].day)));
 
   // An iqamah that is the same every day goes in the header; one that changes gets its own column.
   const groups = PRAYERS.map((p) => {
@@ -89,7 +72,7 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
     return { key: d.key, day: d.day, weekday, isFriday, cells };
   });
 
-  return { monthKey, title, hijri, groups, gridCols, frTotal, rowCount: rows.length, rows };
+  return { monthKey, title, groups, gridCols, frTotal, rowCount: rows.length, rows };
 });
 ---
 
@@ -135,28 +118,29 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
           >
             <div class="mt-title-row">
               <h1 class="mt-month">{month.title}</h1>
-              <p class="mt-hijri">{month.hijri}</p>
             </div>
             <div class="mt-row mt-head" role="row">
-              <span class="mt-cell mt-head-group mt-head-date">
-                <span class="mt-head-name">Date</span>
-                <span class="mt-head-sub-label">Iqamah</span>
-              </span>
+              <span class="mt-cell mt-head-name mt-head-date">Date</span>
               {month.groups.map((g) => (
-                <span class={`mt-cell mt-head-group ${g.iqamahColumn ? 'mt-span-2' : ''}`}>
-                  <span class="mt-head-name">{g.name}</span>
-                  {g.fixedIqamah && <span class="mt-head-fixed">{g.fixedIqamah}</span>}
-                  {g.iqamahColumn && (
-                    <span class="mt-head-sub">
-                      <span>Adhan</span>
-                      <span>Iqamah</span>
-                    </span>
-                  )}
-                  {!g.fixedIqamah && !g.iqamahColumn && <span class="mt-head-sub-label">&nbsp;</span>}
-                </span>
+                <span class={`mt-cell mt-head-name ${g.iqamahColumn ? 'mt-span-2' : ''}`}>{g.name}</span>
               ))}
             </div>
             <div class="mt-rows">
+              <div class="mt-row mt-iqamah-row" role="row">
+                <span class="mt-cell mt-iqamah-row-label">Iqamah</span>
+                {month.groups.map((g) =>
+                  g.iqamahColumn ? (
+                    <span class="mt-cell mt-span-2 mt-head-sub">
+                      <span class="mt-head-label">Adhan</span>
+                      <span class="mt-head-label">Iqamah</span>
+                    </span>
+                  ) : (
+                    <span class={`mt-cell ${g.fixedIqamah ? 'mt-iqamah-row-time' : 'mt-iqamah-row-none'}`}>
+                      {g.fixedIqamah ?? '—'}
+                    </span>
+                  ),
+                )}
+              </div>
               {month.rows.map((row) => (
                 <div class={`mt-row mt-day ${row.isFriday ? 'mt-day-friday' : ''}`} data-date={row.key} role="row">
                   <span class="mt-cell mt-cell-date">
@@ -438,11 +422,6 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
     color: var(--mt-text);
   }
 
-  .mt-hijri {
-    font-size: min(1.6cqh, 3.1cqw);
-    color: var(--bigscreen-muted);
-  }
-
   .mt-row {
     display: grid;
     grid-template-columns: var(--cols);
@@ -450,22 +429,56 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
     padding: 0 1.5cqw;
   }
 
-  /* Header labels: muted uppercase, like the daily-times table header */
+  /* Header option 3: names, then one Iqamah row styled like a day row */
   .mt-head {
     flex-shrink: 0;
     align-items: end;
-    padding-bottom: 0.7cqh;
+    padding-bottom: 0.6cqh;
   }
 
-  .mt-head-group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25cqh;
+  .mt-cell.mt-head-date {
+    text-align: left;
   }
 
-  .mt-head-date {
-    align-items: flex-start;
+  /* A plain row under the names: no box, just a thin rule beneath it */
+  /* Sits in the same list as the day rows, so it gets the same height and the same time size */
+  .mt-iqamah-row {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-bottom: 0.5cqh;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    container-type: size;
+  }
+
+  .mt-cell.mt-iqamah-row-label {
+    text-align: left;
+    font-size: min(38cqh, calc(100cqw / var(--fr-total) * 0.17));
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mt-soft);
+  }
+
+  .mt-iqamah-row-time {
+    font-size: min(46cqh, calc(100cqw / var(--fr-total) * 0.29));
+    font-weight: 700;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .mt-iqamah-row-none {
+    color: var(--bigscreen-muted);
+    opacity: 0.5;
+  }
+
+  /* Maghrib "ADHAN / IQAMAH": same style as the IQAMAH row label */
+  .mt-iqamah-row .mt-head-label {
+    font-size: min(38cqh, calc(100cqw / var(--fr-total) * 0.17));
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--mt-soft);
   }
 
   .mt-span-2 {
@@ -474,46 +487,31 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
 
   .mt-head-name {
     font-size: min(1.5cqh, calc(100cqw / var(--fr-total) * 0.19));
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--bigscreen-muted);
-    line-height: 1.15;
-  }
-
-  .mt-head-sub-label,
-  .mt-head-sub,
-  .mt-head-fixed {
-    font-size: min(1.3cqh, calc(100cqw / var(--fr-total) * 0.16));
-    line-height: 1.2;
-    height: 1.2em;
-    white-space: nowrap;
-    color: var(--bigscreen-muted);
-    font-weight: 400;
-  }
-
-  /* Keep every header's second line the same height so the prayer names line up. */
-  .mt-head-sub-label,
-  .mt-head-sub,
-  .mt-head-fixed {
-    height: calc(min(1.6cqh, calc(100cqw / var(--fr-total) * 0.2)) * 1.25);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .mt-head-sub-label {
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    opacity: 0.8;
-  }
-
-  /* A fixed iqamah is real information, so it reads like a time, not a label. */
-  .mt-head-fixed {
-    color: var(--mt-soft);
-    font-size: min(1.6cqh, calc(100cqw / var(--fr-total) * 0.2));
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #ffffff;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  /* Small, soft label: "Iqamah", "Adhan" */
+  .mt-head-label {
+    font-size: min(1.3cqh, calc(100cqw / var(--fr-total) * 0.16));
+    font-weight: 400;
+    color: var(--mt-soft);
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  /* The one thing that should stand out: the iqamah time */
+  .mt-head-fixed {
+    font-size: min(2.1cqh, calc(100cqw / var(--fr-total) * 0.27));
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .mt-head-sub {
@@ -547,7 +545,7 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
   }
 
   .mt-time {
-    font-size: min(58cqh, calc(100cqw / var(--fr-total) * 0.37));
+    font-size: min(46cqh, calc(100cqw / var(--fr-total) * 0.29));
     font-weight: 600;
     color: var(--mt-text);
     line-height: 1;
@@ -565,7 +563,7 @@ const months = [...monthMap.entries()].map(([monthKey, days]) => {
     display: flex;
     align-items: baseline;
     gap: 0.4em;
-    font-size: min(54cqh, calc(100cqw / var(--fr-total) * 0.34));
+    font-size: min(44cqh, calc(100cqw / var(--fr-total) * 0.27));
     line-height: 1;
   }
 

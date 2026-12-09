@@ -1,0 +1,434 @@
+---
+/**
+ * The frame shared by the monthly prayer-times screens (/monthly, /monthly1 …):
+ * rotation, clock and dates, month switching, today/past highlighting and the hourly reload.
+ * A page puts one <section class="mt-table" data-month="YYYY-MM" hidden> per month in the default slot;
+ * each day row needs class "mt-day" and data-date="YYYY-MM-DD". Extra scripts go in slot="after".
+ */
+import { siteDetails } from '@/data/siteDetails';
+
+interface Props {
+  title?: string;
+}
+const { title = 'Monthly Prayer Times' } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" class="monthly-html">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title} | {siteDetails.metadata.title}</title>
+    <script is:inline>
+      // ?rotate=90 | -90 | 180 turns the page for a screen mounted on its side
+      // when the player can't be set to portrait.
+      (function () {
+        var r = new URLSearchParams(location.search).get('rotate');
+        if (r === '90' || r === '-90' || r === '180') {
+          document.documentElement.classList.add('monthly-rotate-' + (r === '-90' ? 'ccw' : r === '90' ? 'cw' : '180'));
+        }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="icon" type="image/png" href="/images/logo.png" />
+  </head>
+  <body class="monthly-body">
+    <div class="mt-page">
+      <!-- Same top row as daily-times: clock on the left, today's dates on the right -->
+      <div class="mt-dates-row">
+        <p class="mt-clock" aria-label="Current time"><span id="mt-clock-main">—</span><span class="mt-clock-period" id="mt-clock-period"></span></p>
+        <div class="mt-dates">
+          <p class="mt-islamic-date" id="mt-islamic-date">—</p>
+          <p class="mt-gregorian-date" id="mt-gregorian-date">—</p>
+        </div>
+      </div>
+
+      <main class="mt-main">
+        <slot />
+        <section class="mt-empty" id="mt-empty" hidden>
+          <p>Prayer times for <span id="mt-empty-month"></span> are coming soon.</p>
+        </section>
+      </main>
+    </div>
+
+    <script is:inline>
+      (function () {
+        function pad(n) {
+          return String(n).padStart(2, '0');
+        }
+        // BC has been on UTC-7 all year since March 2026. Don't use the device's time zone:
+        // screens with outdated zone data still fall back an hour in November.
+        var MASJID_UTC_OFFSET_MS = -7 * 60 * 60 * 1000;
+        // The UTC fields of this Date hold the masjid's local time, so read it with getUTC* only.
+        // ?date=YYYY-MM-DD previews another day (for testing).
+        var previewDate = (new URLSearchParams(location.search).get('date') || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        function getMasjidNow() {
+          var d = new Date(Date.now() + MASJID_UTC_OFFSET_MS);
+          if (previewDate) d.setUTCFullYear(+previewDate[1], +previewDate[2] - 1, +previewDate[3]);
+          return d;
+        }
+        function dateKey(d) {
+          return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+        }
+
+        var dateOptions = { timeZone: 'UTC', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        var hijriFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', calendar: 'islamic-umalqura', day: 'numeric', month: 'long', year: 'numeric' });
+        function ordinalDay(n) {
+          var v = n % 100;
+          return n + (v >= 11 && v <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
+        }
+        function formatHijri(date) {
+          try {
+            var parts = hijriFormatter.formatToParts(date);
+            var day = '', month = '', year = '';
+            for (var i = 0; i < parts.length; i++) {
+              if (parts[i].type === 'day') day = parts[i].value;
+              if (parts[i].type === 'month') month = parts[i].value;
+              if (parts[i].type === 'year') year = parts[i].value;
+            }
+            return ordinalDay(parseInt(day, 10)) + ' ' + month + ', ' + year + ' AH';
+          } catch (e) {
+            return '—';
+          }
+        }
+
+        var clockMainEl = document.getElementById('mt-clock-main');
+        var clockPeriodEl = document.getElementById('mt-clock-period');
+        var islamicDateEl = document.getElementById('mt-islamic-date');
+        var gregorianDateEl = document.getElementById('mt-gregorian-date');
+        var tables = document.querySelectorAll('.mt-table');
+        var emptyEl = document.getElementById('mt-empty');
+        var emptyMonthEl = document.getElementById('mt-empty-month');
+        var shownDateKey = null;
+
+        // Show the current month, highlight today and fade the days already past.
+        function showMonth(now) {
+          var todayKey = dateKey(now);
+          if (todayKey === shownDateKey) return;
+          shownDateKey = todayKey;
+          var monthKey = todayKey.slice(0, 7);
+          var found = false;
+          for (var i = 0; i < tables.length; i++) {
+            var t = tables[i];
+            var match = t.getAttribute('data-month') === monthKey;
+            t.hidden = !match;
+            if (!match) continue;
+            found = true;
+            var rows = t.querySelectorAll('.mt-day');
+            for (var r = 0; r < rows.length; r++) {
+              var key = rows[r].getAttribute('data-date');
+              rows[r].classList.toggle('is-today', key === todayKey);
+              rows[r].classList.toggle('is-past', key < todayKey);
+            }
+          }
+          emptyEl.hidden = found;
+          if (!found) {
+            emptyMonthEl.textContent = now.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+          }
+        }
+
+        var lastMinute = -1;
+        function tick() {
+          var now = getMasjidNow();
+          var m = now.getUTCMinutes();
+          // Reload once an hour to pick up new deploys, like the other screens.
+          if (lastMinute === 40 && m === 41) {
+            location.reload();
+            return;
+          }
+          lastMinute = m;
+          showMonth(now);
+
+          var h = now.getUTCHours();
+          clockMainEl.textContent = pad(h % 12 || 12) + ':' + pad(m);
+          clockPeriodEl.textContent = h >= 12 ? 'PM' : 'AM';
+          gregorianDateEl.textContent = now.toLocaleDateString('en-CA', dateOptions);
+          islamicDateEl.textContent = formatHijri(now);
+        }
+
+        // Tick on each new second so the clock changes right on the minute.
+        function schedule() {
+          tick();
+          var delay = 1000 - (Date.now() % 1000);
+          setTimeout(schedule, delay < 50 ? 1000 : delay);
+        }
+        schedule();
+      })();
+    </script>
+    <slot name="after" />
+  </body>
+</html>
+
+<style is:global>
+  html.monthly-html,
+  html.monthly-html body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0a0e1a;
+  }
+
+  /* Rotated modes: the page is laid out in a box with the window's sides swapped, then turned. */
+  html.monthly-rotate-cw .monthly-body,
+  html.monthly-rotate-ccw .monthly-body,
+  html.monthly-rotate-180 .monthly-body {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: top left;
+  }
+  html.monthly-rotate-cw .monthly-body {
+    width: 100vh;
+    height: 100vw;
+    transform: rotate(90deg) translateY(-100%);
+  }
+  html.monthly-rotate-ccw .monthly-body {
+    width: 100vh;
+    height: 100vw;
+    transform: rotate(-90deg) translateX(-100%);
+  }
+  html.monthly-rotate-180 .monthly-body {
+    width: 100vw;
+    height: 100vh;
+    transform: rotate(180deg) translate(-100%, -100%);
+  }
+
+  /* Same palette as daily-times */
+  .monthly-body {
+    --bigscreen-bg: #0a0e1a;
+    --bigscreen-card: #111827;
+    --bigscreen-accent: #c9a959;
+    --bigscreen-muted: #94a3b8;
+    --mt-text: #e2e8f0;
+    --mt-soft: #b8c5d4;
+    --mt-iqamah: #e0c27a;
+    font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+    color: var(--mt-text);
+    background: var(--bigscreen-bg);
+  }
+
+  /* Everything is sized from this container, so the page fits the same way rotated or not. */
+  .mt-page {
+    container-type: size;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: 1.6cqh 3cqw;
+    gap: 1cqh;
+  }
+
+  .mt-page *,
+  .mt-page *::before,
+  .mt-page *::after {
+    box-sizing: border-box;
+  }
+
+  .mt-page p,
+  .mt-page h1,
+  .mt-page h2 {
+    margin: 0;
+  }
+
+  /* Top row: clock and dates (as on daily-times) */
+  .mt-dates-row {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqw;
+  }
+
+  .mt-clock {
+    display: flex;
+    align-items: baseline;
+    gap: 0.08em;
+    font-size: min(3.4cqh, 6.5cqw);
+    font-weight: 600;
+    color: var(--mt-text);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mt-clock-period {
+    font-size: 0.5em;
+    color: var(--bigscreen-muted);
+  }
+
+  .mt-dates {
+    text-align: right;
+    line-height: 1.2;
+  }
+
+  .mt-islamic-date {
+    font-size: min(1.5cqh, 2.9cqw);
+    color: var(--bigscreen-muted);
+  }
+
+  .mt-gregorian-date {
+    font-size: min(1.75cqh, 3.3cqw);
+    font-weight: 600;
+    color: var(--mt-text);
+  }
+
+  /* Month table */
+  .mt-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mt-table {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mt-table[hidden] {
+    display: none;
+  }
+
+  .mt-title-row {
+    flex-shrink: 0;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2cqw;
+    padding: 0.4cqh 1.5cqw 1.2cqh;
+  }
+
+  .mt-month {
+    font-size: min(2.4cqh, 4.6cqw);
+    font-weight: 600;
+    color: var(--mt-text);
+  }
+
+  .mt-row {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    padding: 0 1.5cqw;
+  }
+
+  .mt-head {
+    flex-shrink: 0;
+    align-items: end;
+    padding-bottom: 0.6cqh;
+  }
+
+  .mt-cell.mt-head-date {
+    text-align: left;
+  }
+
+  .mt-span-2 {
+    grid-column: span 2;
+  }
+
+  .mt-head-name {
+    font-size: min(1.5cqh, calc(100cqw / var(--fr-total) * 0.19));
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #ffffff;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  /* Rows: separate rounded cards, as on daily-times */
+  .mt-rows {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28cqh;
+  }
+
+  .mt-day {
+    flex: 1 1 0;
+    min-height: 0;
+    background: var(--bigscreen-card);
+    border-radius: 0.8cqh;
+    container-type: size;
+  }
+
+  .mt-cell {
+    text-align: center;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .mt-time {
+    font-size: min(46cqh, calc(100cqw / var(--fr-total) * 0.29));
+    font-weight: 600;
+    color: var(--mt-text);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mt-cell-date {
+    text-align: left;
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+    font-size: min(44cqh, calc(100cqw / var(--fr-total) * 0.27));
+    line-height: 1;
+  }
+
+  .mt-day-num {
+    font-weight: 600;
+    color: var(--mt-text);
+    font-variant-numeric: tabular-nums;
+    min-width: 1.15em;
+    text-align: right;
+  }
+
+  .mt-weekday {
+    font-size: 0.7em;
+    font-weight: 300;
+    color: var(--mt-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .mt-day-friday .mt-weekday {
+    color: var(--bigscreen-accent);
+    font-weight: 500;
+  }
+
+  .mt-day.is-past {
+    opacity: 0.45;
+  }
+
+  /* Today: the gold "current prayer" treatment from daily-times */
+  .mt-day.is-today {
+    background: var(--bigscreen-accent);
+  }
+
+  .mt-day.is-today .mt-time,
+  .mt-day.is-today .mt-day-num,
+  .mt-day.is-today .mt-weekday {
+    color: #0a0e1a;
+  }
+
+  .mt-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: min(2.6cqh, 5cqw);
+    color: var(--bigscreen-muted);
+  }
+
+  .mt-empty[hidden] {
+    display: none;
+  }
+</style>
